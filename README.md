@@ -16,7 +16,7 @@ A lightweight, zero-dependency, self-hosted CORS proxy written in Go standard li
 Pass the target URL in the query string format `/?https://target-domain.com/path`:
 
 ```http
-GET http://localhost:8080/?[https://www.meteoswiss.admin.ch/product/output/radar/IMAGE.png](https://www.meteoswiss.admin.ch/product/output/radar/IMAGE.png)
+GET http://localhost:8080/?<URL>
 ```
 
 Preflight (OPTIONS)
@@ -32,7 +32,7 @@ docker run -d \
   --network bridge \
   -p 8080:8080 \
   --restart unless-stopped \
-  ghcr.io/<your-github-username>/<your-repo-name>:latest
+  ghcr.io/georgesoteriou/cors-anywhere:latest
 ```
 Note: Ensure your GHCR Package Visibility is set to Public in your GitHub repository settings under Packages if pulling without authenticating Docker.
 
