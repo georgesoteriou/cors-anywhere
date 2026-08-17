@@ -14,7 +14,7 @@ const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 func main() {
 	mux := http.NewServeMux()
 
-	// 1. Dedicated health check route for Docker containers
+	// 1. Dedicated health check route
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
@@ -22,14 +22,12 @@ func main() {
 
 	// 2. Main Proxy Handler
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// Inject permissive CORS headers on the response
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "*")
-		w.Header().Set("Access-Control-Expose-Headers", "*")
-
-		// Instantly handle preflight OPTIONS requests
+		// Instantly handle preflight OPTIONS requests without proxying
 		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "*")
+			w.Header().Set("Access-Control-Expose-Headers", "*")
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -41,14 +39,12 @@ func main() {
 			return
 		}
 
-		// Unescape only if the browser URL-encoded the scheme (e.g., https%3A%2F%2F)
 		if strings.HasPrefix(targetStr, "http%3A") || strings.HasPrefix(targetStr, "https%3A") {
 			if unescaped, err := url.QueryUnescape(targetStr); err == nil {
 				targetStr = unescaped
 			}
 		}
 
-		// Parse the target URL
 		targetURL, err := url.Parse(targetStr)
 		if err != nil || targetURL.Scheme == "" || targetURL.Host == "" {
 			http.Error(w, "Invalid target URL", http.StatusBadRequest)
@@ -59,20 +55,19 @@ func main() {
 		proxy := &httputil.ReverseProxy{
 			Director: func(req *http.Request) {
 				req.URL = targetURL
-				req.Host = targetURL.Host // Ensures VirtualHost routing works on target
+				req.Host = targetURL.Host 
 
-				// Remove headers that might cause target servers to block origin-mismatched requests
 				req.Header.Del("Origin")
 				req.Header.Del("Referer")
 
-				// Replace default Go User-Agent if missing or generic to prevent target 403 blocks
 				ua := req.Header.Get("User-Agent")
 				if ua == "" || strings.Contains(ua, "Go-http-client") {
 					req.Header.Set("User-Agent", defaultUserAgent)
 				}
 			},
 			ModifyResponse: func(resp *http.Response) error {
-				// Overwrite any restrictive CORS headers coming back from the target server
+				// We ONLY set the header here for the proxy path. 
+				// Go will copy this to the final response exactly once.
 				resp.Header.Set("Access-Control-Allow-Origin", "*")
 				resp.Header.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 				resp.Header.Set("Access-Control-Allow-Headers", "*")
@@ -83,7 +78,7 @@ func main() {
 		proxy.ServeHTTP(w, r)
 	})
 
-	// 3. Server Configuration with Production Timeouts
+	// 3. Server Configuration
 	server := &http.Server{
 		Addr:         ":8080",
 		Handler:      mux,
